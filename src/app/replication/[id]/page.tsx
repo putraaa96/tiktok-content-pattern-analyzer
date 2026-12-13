@@ -1,0 +1,21 @@
+import { notFound } from "next/navigation";
+import { assetRepo, replicationRepo } from "@/lib/db/repositories";
+import { SegmentUploader,FinalizeReplicationButton } from "@/components/replication-manager";
+import { ReplicationPlanView } from "@/components/replication-plan-view";
+import { StatusBadge } from "@/components/status-badge";
+import { replicationPlanBatchSchema } from "@/lib/replication/planner-schema";
+import { safeJson } from "@/lib/utils";
+
+export const dynamic="force-dynamic";
+
+export default async function ReplicationDetailPage({params}:{params:Promise<{id:string}>}){
+  const {id}=await params; const project=replicationRepo.get(id); if(!project)notFound();
+  if(project.workflow_mode==="ai"){
+    const parsed=replicationPlanBatchSchema.safeParse(safeJson(String(project.plan_json||""),null));
+    const firstVariant=project.variants[0]; const usedTalent=firstVariant?.talent_asset_id?assetRepo.get(String(firstVariant.talent_asset_id)):undefined; const usedProduct=firstVariant?.product_asset_id?assetRepo.get(String(firstVariant.product_asset_id)):undefined;
+    const uploadStates=project.variants.map((variant)=>({id:String(variant.id),variantOrder:Number(variant.variant_order),status:String(variant.status),outputAvailable:Boolean(variant.output_path),errorMessage:variant.error_message_safe?String(variant.error_message_safe):null,segments:project.generationSegments.filter((segment)=>String(segment.variant_id)===String(variant.id)).map((segment)=>({id:String(segment.id),segmentOrder:Number(segment.segment_order),validationStatus:String(segment.validation_status),validationMessage:segment.validation_message?String(segment.validation_message):null,actualDuration:segment.actual_duration==null?null:Number(segment.actual_duration),width:segment.width==null?null:Number(segment.width),height:segment.height==null?null:Number(segment.height),format:segment.format?String(segment.format):null}))}));
+    return <><header className="page-head"><div><div className="eyebrow">AI replication plan · {String(project.plan_status||"draft")}</div><h1>{String(project.name)}</h1><p>{String(project.requested_variants||0)} variant · {String(project.target_duration_seconds||0)} detik · target {String(project.expected_width)}×{String(project.expected_height)} · model {String(project.planner_model||"—")}{usedProduct?` · produk ${usedProduct.name}`:""}{usedTalent?` · talent ${usedTalent.name}`:""}</p></div><StatusBadge status={String(project.status)}/></header>{parsed.success?<ReplicationPlanView plan={parsed.data} projectId={id} uploadStates={uploadStates}/>:<section className="card"><p>Plan belum tersedia.</p>{Boolean(project.error_message_safe)&&<div className="error">{String(project.error_message_safe)}</div>}</section>}</>;
+  }
+  const segments=project.segments; const ready=segments.length>0&&segments.every((item)=>item.validation_status==="valid");
+  return <><header className="page-head"><div><div className="eyebrow">Replication project manual</div><h1>{String(project.name)}</h1><p>Segment harus diunggah sesuai urutan dan durasi yang telah ditentukan.</p></div><StatusBadge status={String(project.status)}/></header><div className="stack">{segments.map((segment)=><section className="card" key={String(segment.id)}><div className="row between"><div><h2>Segment {String(segment.segment_order)}</h2><p>{String(segment.instruction||"Tanpa instruksi")}</p></div><div className="row"><span className="badge">Target {Number(segment.expected_duration).toFixed(1)}s</span><StatusBadge status={String(segment.validation_status)}/></div></div>{Boolean(segment.actual_duration)&&<p className="small">Aktual {Number(segment.actual_duration).toFixed(2)}s · {String(segment.width)}×{String(segment.height)} · {String(segment.format)}</p>}<SegmentUploader projectId={id} segmentId={String(segment.id)}/>{Boolean(segment.validation_message)&&<p className="small">{String(segment.validation_message)}</p>}</section>)}</div><div className="card" style={{marginTop:18}}>{ready?<FinalizeReplicationButton projectId={id}/>:<p>Lengkapi seluruh segment valid sebelum finalisasi.</p>}{project.status==="completed"&&<a className="button" style={{marginTop:12}} href={`/api/replication/${id}/download`}>Unduh video final</a>}{Boolean(project.error_message_safe)&&<div className="error">{String(project.error_message_safe)}</div>}</div></>;
+}

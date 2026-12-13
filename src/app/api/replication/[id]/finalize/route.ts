@@ -1,0 +1,4 @@
+import { NextResponse } from "next/server";
+import { finalizeReplication } from "@/lib/replication";
+import { safeError } from "@/lib/utils";
+export async function POST(_request:Request,context:{params:Promise<{id:string}>}){try{const {id}=await context.params;return NextResponse.json({output:await finalizeReplication(id)});}catch(error){return NextResponse.json({error:safeError(error)},{status:400});}}

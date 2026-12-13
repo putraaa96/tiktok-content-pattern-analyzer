@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { findGeminiArrayBoundKeywords } from "../src/lib/ai/gemini-schema.ts";
+import { normalizeFrameworkContract } from "../src/lib/frameworks/contracts.ts";
+import { buildReplicationPlannerPrompt } from "../src/lib/replication/planner-prompt.ts";
+import { allocateAngles,countWords,injectFixedGenerationSections,makePlannerBatches,replicationPlannerResponseSchema,validatePlannerBatch,validateReplicationClaims,type ReplicationPlanBatch } from "../src/lib/replication/planner-schema.ts";
+import { detectProductImageMime,portableFileName } from "../src/lib/replication/product-image.ts";
+
+const headings="[FORMAT VIDEO]\n9:16\n[REFERENSI PRODUK]\nGunakan gambar produk terlampir sebagai acuan visual utama.\n[CONTINUITY]\nSama\n[DESKRIPSI SCENE]\nDemo\n[URUTAN SHOT]\nSatu shot\n[DIALOG ATAU VOICE-OVER]\nHalo\n[ENDING]\nProduk terlihat\n[LARANGAN VISUAL]\nTanpa logo palsu\n[LARANGAN KUALITAS]\nTanpa blur";
+function plan(voiceOver="Satu manfaat dijelaskan dengan jujur"):ReplicationPlanBatch{return {schemaVersion:"1.0.0",variants:[{variantOrder:1,assignedAngle:"source",conceptTitle:"Konsep",differentiationKey:"mekanisme unik",variationSignature:{hookMechanism:"pertanyaan",narrativeStructure:"linear",proofMechanism:"demo",visualStyle:"close-up",ctaStrategy:"refleksi"},continuityBible:{talent:"satu talent",product:"kemasan sama",location:"meja",wardrobe:"netral",lighting:"lembut",camera:"9:16",audio:"jelas"},creativeStrategy:"Pertahankan pola",retainedPatterns:["hook"],changedElements:["talent"],segments:[{segmentOrder:1,startSecond:0,endSecond:10,durationSeconds:10,purpose:"hook",constructRefs:[],sourcePatternRefs:["Hook langsung"],visualDirection:"Close-up produk",shotSequence:["Produk masuk frame"],voiceOver,textOverlay:"Kenali masalah",audioDirection:"musik ringan",transitionToNext:"cut",endState:"produk di tengah",generationPrompt:headings,negativePrompt:"teks acak, blur"}]}]};}
+
+test("schema planner Gemini bebas minItems dan maxItems",()=>assert.deepEqual(findGeminiArrayBoundKeywords(replicationPlannerResponseSchema),[]));
+test("6 video x 60 detik dibagi menjadi 3 batch dengan maksimal 12 segmen",()=>{const batches=makePlannerBatches(6,60);assert.deepEqual(batches,[[1,2],[3,4],[5,6]]);assert.ok(batches.every((batch)=>batch.length*6<=12));});
+test("angle multi-select dibagi round-robin",()=>assert.deepEqual(allocateAngles(6,["problem","demo","proof"]),{1:"problem",2:"demo",3:"proof",4:"problem",5:"demo",6:"proof"}));
+test("batas dialog tepat 22 kata per 10 detik",()=>{const valid=Array.from({length:22},(_,index)=>`kata${index}`).join(" ");assert.equal(countWords(valid),22);assert.deepEqual(validatePlannerBatch(plan(valid),{variantOrders:[1],angleByOrder:{1:"source"},durationSeconds:10,contract:null}),[]);const invalid=plan(`${valid} lebih`);assert.ok(validatePlannerBatch(invalid,{variantOrders:[1],angleByOrder:{1:"source"},durationSeconds:10,contract:null}).some((item)=>item.includes("22 kata")));});
+test("constructRefs wajib kosong tanpa framework dan valid saat framework dipakai",()=>{const contract=normalizeFrameworkContract({identity:{name:"AIDA",versionLabel:"1",type:"sequential",purpose:"Alur",suitableFor:[],unsuitableFor:[]},constructs:[{id:"attention",name:"Attention",aliases:[],definition:"Perhatian",role:"Membuka",sequenceOrder:1,analysisQuestions:["Apa hook?"],observableEvidence:["Pembuka"],requiredInputs:["video"],outputFields:["temuan"],sourcePages:[1]}],relationships:[],evidenceRules:[],videoAnalysisContract:{requiredVideoInputs:["video"],requiredExternalInputs:[],timelineFields:["timestamp"],overallOutputSections:["analysis"]},limitations:[],ambiguities:[],sourceSummary:{pagesUsed:[1],pagesIgnored:[],notes:""}},{frameworkName:"AIDA",pageCount:1});const value=plan();value.variants[0].segments[0].constructRefs=["attention"];assert.deepEqual(validatePlannerBatch(value,{variantOrders:[1],angleByOrder:{1:"source"},durationSeconds:10,contract}),[]);value.variants[0].segments[0].constructRefs=["interest"];assert.ok(validatePlannerBatch(value,{variantOrders:[1],angleByOrder:{1:"source"},durationSeconds:10,contract}).some((item)=>item.includes("tidak dikenal")));});
+test("validator klaim menolak diskon atau angka yang tidak diberikan user",()=>{const value=plan("Diskon 90 persen hari ini");assert.ok(validateReplicationClaims(value,"Produk A\nBahan terverifikasi").length>0);assert.deepEqual(validateReplicationClaims(value,"Produk A\nDiskon 90 persen hari ini"),[]);});
+test("helper gambar aman untuk path Windows dan memeriksa magic bytes",()=>{assert.equal(portableFileName("C:\\project\\storage\\replication\\rep_1\\product-reference.png"),"product-reference.png");assert.equal(portableFileName("/project/storage/product.webp"),"product.webp");assert.equal(detectProductImageMime(Uint8Array.from([137,80,78,71,13,10,26,10])),"image/png");assert.equal(detectProductImageMime(Uint8Array.from([0,1,2,3])),null);});
+
+const bible={talent:"Siti, penampilan mengikuti foto",product:"Kotak Etallagen",location:"Pantry",wardrobe:"mengikuti foto",lighting:"Natural",camera:"Handheld",audio:"Hangat"};
+const rawPlan=()=>({variants:[{continuityBible:{...bible},segments:[{generationPrompt:"[FORMAT VIDEO]\nx"},{generationPrompt:"[FORMAT VIDEO]\ny"}]}]});
+test("blok [REFERENSI TALENT] ditempel ke setiap segmen hanya bila talent dipilih",()=>{
+  const withTalent=rawPlan();injectFixedGenerationSections(withTalent,"Etallagen","Siti");
+  for(const segment of withTalent.variants[0].segments){assert.match(segment.generationPrompt,/\[REFERENSI TALENT\]\nFoto talent "Siti" terlampir/);assert.ok(segment.generationPrompt.indexOf("[REFERENSI PRODUK]")<segment.generationPrompt.indexOf("[REFERENSI TALENT]"));}
+  const without=rawPlan();injectFixedGenerationSections(without,"Etallagen",null);
+  assert.ok(without.variants[0].segments.every((segment)=>!segment.generationPrompt.includes("[REFERENSI TALENT]")&&segment.generationPrompt.includes("[REFERENSI PRODUK]")));
+  injectFixedGenerationSections(withTalent,"Etallagen","Siti");assert.equal(withTalent.variants[0].segments[0].generationPrompt.split("[REFERENSI TALENT]").length,2);
+});
+test("prompt planner memakai nama talent dan melarang mengarang penampilan hanya bila talent dipilih",()=>{
+  const base={analysis:{} as never,contract:null,productName:"Etallagen",usp:"usp",verifiedFacts:[],targetAudience:"a",additionalContext:"",durationSeconds:10,variantOrders:[1],angleByOrder:{1:"source" as const}};
+  const withTalent=buildReplicationPlannerPrompt({...base,talentName:"Siti"});const without=buildReplicationPlannerPrompt(base);
+  assert.match(withTalent,/TALENT TERPILIH: "Siti"/);assert.match(withTalent,/Jangan memakai nama orang dari video sumber/);assert.match(withTalent,/Jangan mengarang atau menetapkan wajah/);
+  assert.ok(!without.includes("TALENT TERPILIH"));
+  for(const prompt of [withTalent,without]){assert.match(prompt,/continuityBible berlaku untuk SEMUA segmen/);assert.match(prompt,/textOverlay setiap segmen harus berbeda/);}
+});

@@ -1,0 +1,42 @@
+{
+  "name": "tiktok-content-analyzer-local",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first TikTok content pattern analyzer with Vikey, FFmpeg Whisper, and SQLite",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --experimental-strip-types tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "diag:vikey": "node --experimental-strip-types scripts/diag-vikey.mjs",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "cleanup": "node scripts/cleanup.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "next": "16.3.5",
+    "pdfjs-dist": "6.3.289",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "16.3.5",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.9.0"
+  }
+}

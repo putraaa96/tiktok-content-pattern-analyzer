@@ -1,0 +1,6 @@
+import Link from "next/link";
+import { replicationRepo } from "@/lib/db/repositories";
+import { ReplicationCreateForm } from "@/components/replication-manager";
+import { StatusBadge } from "@/components/status-badge";
+export const dynamic="force-dynamic";
+export default function ReplicationPage(){const rows=replicationRepo.list();return <><header className="page-head"><div><div className="eyebrow">AI plan + Flow assembly</div><h1>Replication Workflow</h1><p>Buat rencana AI dari halaman hasil analisis, atau pertahankan workflow manual untuk upload hasil Flow dan gabung FFmpeg.</p></div></header><div className="grid grid-2"><div className="stack">{rows.map((row)=><Link className="card" href={`/replication/${row.id}`} key={String(row.id)}><div className="row between"><div><span className="badge">{String(row.workflow_mode||"manual")}</span><h2 style={{marginTop:8}}>{String(row.name)}</h2></div><StatusBadge status={String(row.status)}/></div>{row.workflow_mode==="ai"?<p>{String(row.completed_variant_count||0)}/{String(row.variant_count||0)} variant final · {String(row.planned_segment_count||0)} segmen · plan {String(row.plan_status||"draft")}</p>:<p>{String(row.valid_count||0)}/{String(row.segment_count||0)} segmen valid</p>}</Link>)}{!rows.length&&<div className="card empty">Belum ada project replication.</div>}</div><ReplicationCreateForm/></div></>}
